@@ -20,6 +20,7 @@ Ciclo de vida (o navegador ocupa ~0,5 GB e não pode sobrar):
   porta 0, que liga navigator.webdriver e trava o Cloudflare do STJ).
 """
 import atexit
+import base64
 import contextlib
 import ctypes
 import glob
@@ -346,6 +347,18 @@ class Aba:
         bruto = self.js(expr, timeout=timeout) or "0|"
         status, _, texto = bruto.partition("|")
         return int(status or 0), texto
+
+    def baixar(self, url, timeout=120):
+        """`fetch` BINÁRIO de dentro da página (PDF do inteiro teor). Devolve
+        (status, content-type, url final, bytes); o corpo atravessa o CDP em base64."""
+        expr = ("(async () => { const r = await fetch(%s, {credentials: 'include'});"
+                " const b = new Uint8Array(await r.arrayBuffer()); let s = '';"
+                " for (let k = 0; k < b.length; k += 32768)"
+                " s += String.fromCharCode.apply(null, b.subarray(k, k + 32768));"
+                " return JSON.stringify({st: r.status, ct: r.headers.get('content-type') || '',"
+                " url: r.url, b64: btoa(s)}); })()" % json.dumps(url))
+        r = json.loads(self.js(expr, timeout=timeout) or "{}")
+        return int(r.get("st") or 0), r.get("ct") or "", r.get("url") or url, base64.b64decode(r.get("b64") or "")
 
     def fechar(self):
         try:

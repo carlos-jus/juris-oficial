@@ -5,6 +5,7 @@
     python -m juris_oficial "BPC e miserabilidade" --tribunais JEF --maximo 3 --ordem data
     python -m juris_oficial "medicamento" --tribunais TRF6 --classe "Agravo de Instrumento" --orgao "3ª Turma"
     python -m juris_oficial --precedentes "acordo de não persecução penal"
+    python -m juris_oficial --teor "<campo Link do julgado>" --trecho "frase que se vai citar"
     python -m juris_oficial --fontes
     python -m juris_oficial.diagnostico
 """
@@ -12,7 +13,7 @@ import argparse
 import json
 import sys
 
-from . import bnp, fontes
+from . import bnp, fontes, inteiro_teor
 from .comum import markdown
 
 
@@ -35,7 +36,19 @@ def main():
     ap.add_argument("--json", metavar="ARQ", help="grava o resultado completo em JSON")
     ap.add_argument("--precedentes", metavar="BUSCA", help="precedentes qualificados no BNP")
     ap.add_argument("--fontes", action="store_true", help="mostra o mapa de cobertura")
+    ap.add_argument("--teor", metavar="LINK", help="baixa e lê o inteiro teor do julgado (campo Link)")
+    ap.add_argument("--trecho", default="", help="com --teor: confere a literalidade deste trecho")
+    ap.add_argument("--processo", default="", help="com --teor: número do processo (links do PJe do TRF1)")
+    ap.add_argument("--inicio", type=int, default=0, help="com --teor: caractere de início do texto")
+    ap.add_argument("--limite", type=int, default=30000, help="com --teor: caracteres por parte")
+    ap.add_argument("--salvar-em", default="", help="com --teor: pasta para a cópia do arquivo")
     a = ap.parse_args()
+    if a.teor:
+        doc = inteiro_teor.obter(a.teor, a.processo)
+        print(inteiro_teor.relatorio(doc, a.trecho, a.inicio, a.limite))
+        if a.salvar_em and not doc.erro:
+            print("\nCópia gravada em: %s" % "; ".join(inteiro_teor.copiar(doc, a.salvar_em)))
+        return 1 if doc.erro else 0
     if a.fontes:
         for c, (d, _) in fontes.FONTES.items():
             print("%-5s %s" % (c, d))

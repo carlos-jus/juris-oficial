@@ -25,8 +25,9 @@ Write-Host "Python: $python"
 if ($LASTEXITCODE -ne 0) { Write-Host "Falha ao instalar as dependências." -ForegroundColor Red; exit 1 }
 # O teste do passo 5 não carrega o servidor: sem esta checagem, um SDK incompatível
 # (mcp 2.x removeu o FastMCP) ou uma dependência faltando só aparece no Claude como
-# "Failed to connect". São os mesmos imports do topo do servidor.py.
-& $python -c "import sys; sys.path.insert(0, sys.argv[1]); from mcp.server.fastmcp import FastMCP; from juris_oficial import bnp, diagnostico, fontes; from juris_oficial.comum import markdown" $pasta
+# "Failed to connect". São os mesmos imports do topo do servidor.py, mais o pypdf, que
+# a ferramenta inteiro_teor só carrega na hora de ler um PDF.
+& $python -c "import sys; sys.path.insert(0, sys.argv[1]); from mcp.server.fastmcp import FastMCP; from juris_oficial import bnp, diagnostico, fontes, inteiro_teor; from juris_oficial.comum import markdown; import pypdf" $pasta
 if ($LASTEXITCODE -ne 0) { Write-Host "O servidor não importa (ver o erro acima). Se for o FastMCP, o 'mcp' precisa ser 1.x: $python -m pip install `"mcp>=1.2,<2`"" -ForegroundColor Red; exit 1 }
 Write-Host "Dependências instaladas."
 
@@ -57,3 +58,4 @@ Push-Location $pasta
 & $python -X utf8 -m juris_oficial.diagnostico
 Pop-Location
 Write-Host "`nPronto. No Claude, peça por exemplo: 'pesquise no STJ e no TRF1 acordo de não persecução penal e retroatividade'."
+Write-Host "Para ler o inteiro teor de um julgado (inclusive STJ e STF): 'abra o inteiro teor do primeiro e confira o trecho X'."

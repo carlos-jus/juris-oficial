@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from mcp.server.fastmcp import FastMCP  # noqa: E402
 
-from juris_oficial import bnp, diagnostico, fontes  # noqa: E402
+from juris_oficial import bnp, diagnostico, fontes, inteiro_teor as teor  # noqa: E402
 from juris_oficial.comum import markdown  # noqa: E402
 
 mcp = FastMCP("juris-oficial")
@@ -61,11 +61,52 @@ def pesquisar_jurisprudencia(busca: str, tribunais: str = "STF,STJ,TNU,TRF1", ma
         resultado – a ementa fica no inteiro teor (Link).
       Resultado ZERO numa fonte com aviso de limite não prova inexistência de julgado.
 
-    Antes de citar em peça: confira a literalidade no inteiro teor (campo Link).
+    Antes de citar em peça: confira a literalidade no inteiro teor com
+    `inteiro_teor(link, trecho=...)`. O WebFetch NÃO abre os links do STJ (403 do
+    Cloudflare) nem os do STF (desafio do WAF); a `inteiro_teor` abre.
     """
     resultados = fontes.pesquisar(busca, tribunais, max(1, min(int(maximo), 50)), tipo, ordem,
                                   classe=classe, relator=relator, orgao=orgao)
     return "\n".join(markdown(r, completo) for r in resultados)
+
+
+@mcp.tool()
+def inteiro_teor(link: str, trecho: str = "", inicio: int = 0, limite: int = 30000,
+                 processo: str = "", salvar_em: str = "") -> str:
+    """Baixa e lê o INTEIRO TEOR de um julgado a partir do campo Link que
+    `pesquisar_jurisprudencia` devolveu, e confere a literalidade de um trecho.
+
+    Use-a em vez do WebFetch: os links do STJ e do STF não abrem por requisição comum
+    (o SCON devolve 403 do Cloudflare; o STF, desafio do WAF). Aqui o documento sai pelo
+    navegador próprio do pacote, quando preciso.
+
+    trecho: texto a conferir (ex.: a frase da ementa ou do voto que se vai citar). Em vez
+      do texto corrido, devolve cada ocorrência com a página e o entorno, e diz se ela
+      confere LITERALMENTE; se só os espaços diferem (o PDF às vezes separa letras: "S ÃO");
+      ou só ignorando caixa e acentos (aí NÃO é literal). Se não confere, diz até que
+      palavra o trecho bate e mostra o que o documento traz dali em diante.
+    inicio, limite: janela do texto corrido, em caracteres (documento longo vem em partes;
+      a resposta diz o `inicio` da parte seguinte). Cada página vem marcada: [pág. N].
+    processo: número do processo, necessário só nos links do PJe do TRF1 (acórdãos do
+      TRF1, TR1 e TRU1 vindos do DJEN): o PJe pede captcha, e o texto integral sai da
+      própria publicação no DJEN.
+    salvar_em: pasta onde gravar cópia do arquivo original (PDF ou HTML), p. ex. para juntar.
+
+    Cobertura (medida em 03/11/2026): STF e STJ (acórdãos e monocráticas), TNU, TRF2,
+    TRF3, TRF4, TRF6 e suas TRs/TRUs, TRF1/TR1/TRU1 do DJEN. Sem documento: TRF5 (a Julia
+    não dá link; o texto já vem na pesquisa) e julgados da base antiga do CJF (o link é só
+    a página inicial da consulta pública do PJe). O arquivo fica guardado por 30 dias em
+    %LOCALAPPDATA%\\juris-oficial\\inteiro-teor: ler outra parte ou outro trecho do mesmo
+    link não baixa de novo.
+    """
+    doc = teor.obter(link, processo)
+    saida = teor.relatorio(doc, trecho, max(0, int(inicio)), max(1000, min(int(limite), 100000)))
+    if salvar_em and not doc.erro:
+        try:
+            saida += "\n\n*Cópia gravada em: %s*" % "; ".join(teor.copiar(doc, salvar_em))
+        except OSError as e:
+            saida += "\n\n*Não foi possível gravar a cópia em %s: %s*" % (salvar_em, e)
+    return saida
 
 
 @mcp.tool()
